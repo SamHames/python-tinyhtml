@@ -151,19 +151,26 @@ Features and patterns
       >>> h("meta", http_equiv="refresh", content=10)
       raw('<meta http-equiv="refresh" content="10">')
 
-* Render fragments as ``str``, or into a generator of ``str`` for incremental
-  rendering.
+* Render fragments as ``str``, or incrementally generate ``str`` components
+  of a template using generate.
 
   .. code:: python
 
-      >>> frag("Hello world", "!").render()
+      >>> hello = frag("Hello world", "!")
+      >>> hello.render()
       'Hello world!'
 
-      >>> generator = frag("Hello world", "!").generate()
+      >>> generator = hello.generate()
       >>> generator # doctest: +ELLIPSIS
       <generator object frag.generate at ...>
       >>> "".join(generator)
       'Hello world!'
+
+      # Or iterate through the template as the pieces are created
+      >>> for component in hello.generate():
+      ...   print(component)
+      Hello world
+      !
 
 * Does not support comment nodes, unescapable raw text elements
   (like inline styles and scripts), or foreign elements (like inline SVG).
