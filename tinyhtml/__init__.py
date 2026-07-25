@@ -13,7 +13,7 @@ __version__ = "1.3.0"  # Remember to update setup.py
 __author__ = "Niklas Fiekas"
 __all__ = [
     "Frag", "SupportsRender", "Attribute",
-    "render_into", "render",
+    "generate", "render",
     "h", "raw", "frag", "html",
 ]
 
@@ -24,7 +24,7 @@ from typing import Union, Dict, Iterable, List, Tuple, Protocol, runtime_checkab
 
 class Frag(abc.ABC):
     @abc.abstractmethod
-    def render_into(self, builder: List[str]) -> None:
+    def generate(self) -> Iterable[str]:
         ...
 
     def render(self) -> str:
@@ -52,30 +52,29 @@ RenderableItem = Union[SupportsDunderHTML, SupportsJupyterReprHTML, str, int, Fr
 SupportsRender = Union[RenderableItem, Iterable[RenderableItem]]
 
 
-def render_into(frag: SupportsRender, builder: List[str]) -> None:
+def generate(frag: SupportsRender) -> Iterable[str]:
     if frag is None:
-        return
+        pass
     elif isinstance(frag, str):
-        builder.append(escape(frag, quote=False))
+        yield escape(frag, quote=False)
     elif isinstance(frag, Frag):
-        frag.render_into(builder)
+        yield from frag.generate()
     elif isinstance(frag, SupportsDunderHTML):
-        builder.append(frag.__html__())
+        yield frag.__html__()
     elif isinstance(frag, SupportsJupyterReprHTML):
-        builder.append(frag._repr_html_())
+        yield frag._repr_html_()
     elif isinstance(frag, bytes):
         raise TypeError(f"cannot render bytes as html: {frag!r}")
     elif hasattr(frag, "__iter__"):
         for c in frag:
-            render_into(c, builder)
+            yield from generate(c)
     else:
-        builder.append(escape(str(frag), quote=False))
+        yield escape(str(frag), quote=False)
 
 
 def render(frag: SupportsRender) -> str:
-    builder: List[str] = []
-    render_into(frag, builder)
-    return "".join(builder)
+
+    return "".join(generate(frag))
 
 
 Attribute = Union[str, int, bool, Iterable[Union[str, int, None]], Dict[str, bool], None]
@@ -91,9 +90,10 @@ class h(Frag):
 
         self.attrs = {_normalize_attr(attr): value for attr, value in attrs.items()}
 
-    def render_into(self, builder: List[str]) -> None:
-        builder.append("<")
-        builder.append(self.name)
+    def generate(self) -> Iterable[str]:
+        yield "<"
+        yield self.name
+
         for attr, value in self.attrs.items():
             if value is False or value is None:
                 # Falsy boolean attributes are omitted altogether:
@@ -120,8 +120,8 @@ class h(Frag):
                 value = str(value)
 
             # Attribute name is normalized/validated in constructor.
-            builder.append(" ")
-            builder.append(attr)
+            yield " "
+            yield attr
 
             # Attribute value syntax:
             # https://www.w3.org/TR/html52/syntax.html#elements-attributes
@@ -132,10 +132,11 @@ class h(Frag):
                 # Double-quoted attribute value syntax. No need to escape
                 # single quotes, as quote=True would do:
                 # https://github.com/python/cpython/blob/v3.9.0/Lib/html/__init__.py#L12-L25
-                builder.append("=\"")
-                builder.append(escape(value, quote=False).replace("\"", "&quot;"))
-                builder.append("\"")
-        builder.append(">")
+                yield '="'
+                yield escape(value, quote=False).replace('"', "&quot;")
+                yield '"'
+
+        yield ">"
 
     def __call__(self, *children: SupportsRender) -> _h:
         return _h(self, children)
@@ -146,39 +147,40 @@ class _h(Frag):
         self.tag = tag
         self.children = children
 
-    def render_into(self, builder: List[str]) -> None:
-        self.tag.render_into(builder)
+    def generate(self) -> Iterable[str]:
+        yield from self.tag.generate()
         for child in self.children:
-            render_into(child, builder)
-        builder.append("</")
-        builder.append(self.tag.name)
-        builder.append(">")
+            yield from generate(child)
+
+        yield "</"
+        yield self.tag.name
+        yield ">"
 
 
 class raw(Frag):
     def __init__(self, html: str) -> None:
         self.html = html
 
-    def render_into(self, builder: List[str]) -> None:
-        builder.append(self.html)
+    def generate(self):
+        yield self.html
 
 
 class frag(Frag):
     def __init__(self, *children: SupportsRender):
         self.children = children
 
-    def render_into(self, builder: List[str]) -> None:
+    def generate(self):
         for child in self.children:
-            render_into(child, builder)
+            yield from generate(child)
 
 
 class html(h):
     def __init__(self, **attrs: Attribute) -> None:
         super().__init__("html", **attrs)
 
-    def render_into(self, builder: List[str]) -> None:
-        builder.append("<!DOCTYPE html>")
-        super().render_into(builder)
+    def generate(self):
+        yield "<!DOCTYPE html>"
+        yield from super().generate()
 
 
 def _normalize_attr(attr: str) -> str:

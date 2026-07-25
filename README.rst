@@ -151,19 +151,18 @@ Features and patterns
       >>> h("meta", http_equiv="refresh", content=10)
       raw('<meta http-equiv="refresh" content="10">')
 
-* Render fragments as ``str``, or into a list of ``str`` for efficient string
-  building.
+* Render fragments as ``str``, or into a generator of ``str`` for incremental
+  rendering.
 
   .. code:: python
 
       >>> frag("Hello world", "!").render()
       'Hello world!'
 
-      >>> builder = []
-      >>> frag("Hello world", "!").render_into(builder)
-      >>> builder
-      ['Hello world', '!']
-      >>> "".join(builder)
+      >>> generator = frag("Hello world", "!").generate()
+      >>> generator # doctest: +ELLIPSIS
+      <generator object frag.generate at ...>
+      >>> "".join(generator)
       'Hello world!'
 
 * Does not support comment nodes, unescapable raw text elements
