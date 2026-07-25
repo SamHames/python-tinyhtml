@@ -19,7 +19,7 @@ __all__ = [
 
 import abc
 from html import escape
-from typing import Union, Dict, Iterable, List, Tuple, Protocol, runtime_checkable
+from typing import Union, Dict, Iterable, Tuple, Protocol, runtime_checkable
 
 
 class Frag(abc.ABC):
@@ -161,7 +161,7 @@ class raw(Frag):
     def __init__(self, html: str) -> None:
         self.html = html
 
-    def generate(self):
+    def generate(self) -> Iterable[str]:
         yield self.html
 
 
@@ -169,7 +169,7 @@ class frag(Frag):
     def __init__(self, *children: SupportsRender):
         self.children = children
 
-    def generate(self):
+    def generate(self) -> Iterable[str]:
         for child in self.children:
             yield from generate(child)
 
@@ -178,7 +178,7 @@ class html(h):
     def __init__(self, **attrs: Attribute) -> None:
         super().__init__("html", **attrs)
 
-    def generate(self):
+    def generate(self) -> Iterable[str]:
         yield "<!DOCTYPE html>"
         yield from super().generate()
 
